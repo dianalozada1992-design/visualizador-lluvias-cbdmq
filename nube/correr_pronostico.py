@@ -8,6 +8,7 @@ import glob
 import json
 import os
 import sys
+import time
 
 import kv
 
@@ -65,7 +66,17 @@ def main():
     recuperar_emitidos(dt.date.today())
     sys.path.insert(0, os.path.join(NUBE, "pronostico"))
     import pronostico_diario
-    pronostico_diario.main()   # al final envia el boletin a Telegram (alertas/enviar_pronostico.py)
+    # Open-Meteo a veces no responde desde los servidores de GitHub durante varios minutos (la conexion segura se queda colgada):
+    # si falla, se espera y se vuelve a intentar hasta 3 veces mas (unos 25 minutos en total) antes de darse por vencido
+    for ronda in range(4):
+        try:
+            pronostico_diario.main()   # al final envia el boletin a Telegram (alertas/enviar_pronostico.py)
+            break
+        except RuntimeError as e:
+            if ronda == 3 or "Sin respuesta" not in str(e):
+                raise
+            print(f"Sin respuesta de los modelos de pronóstico; se reintenta en 6 minutos (ronda {ronda + 2} de 4)", flush=True)
+            time.sleep(360)
     hoy = dt.date.today().strftime("%Y-%m-%d")
     guardar_emitido(hoy)
     pngs = sorted(glob.glob(os.path.join(NUBE, "pronostico", "boletines", f"pronostico_1_HOY_*_{hoy}.png")))
