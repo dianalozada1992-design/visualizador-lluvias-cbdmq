@@ -58,6 +58,27 @@ def dia_anterior_estaciones(actualizar):
     if not archivo_mensual.archivado(alm, ayer):
         m = actualizar.con_limite(lambda: archivo_mensual.agregar_dia(alm, ayer, previo["dias"][ayer]), 300)
         print("Archivo mensual al dia:", ayer, m)
+        return
+    # repaso: si una estacion se quedo sin transmision (por ejemplo, chip o plan de datos vencido), al volver envia lo que guardo y
+    # esos registros llegan a LI-COR dias despues. Una vez al dia, desde las 12h00, se vuelven a pedir los 7 dias anteriores a ayer
+    hoy = ahora.strftime("%Y-%m-%d")
+    if ahora.hour >= 12 and kv.leer("archivo_repaso") != hoy:
+
+        def repasar():
+            dias = [(ahora - dt.timedelta(days=k)).strftime("%Y-%m-%d") for k in range(8, 1, -1)]
+            for mes in sorted({d[:7] for d in dias}):
+                c = None
+                for d in (d for d in dias if d.startswith(mes)):
+                    c = archivo_mensual.unir(alm, f"archivo_cbdmq_{mes}", archivo_mensual.cbdmq_crudo(d))
+                if c is not None:
+                    alm.guardar(f"excel_cbdmq_{mes}", archivo_mensual.excel(c, archivo_mensual.LEAME_CBDMQ, True), archivo_mensual.XLSX)
+            return dias
+        try:
+            dias = actualizar.con_limite(repasar, 400)
+            kv.guardar("archivo_repaso", hoy)
+            print("Repaso del archivo (registros que llegaron tarde):", dias[0], "a", dias[-1])
+        except Exception as e:
+            print("Repaso del archivo sin completar:", str(e)[:150])
 
 
 def main():
