@@ -7,12 +7,17 @@
 const REPO = "dianalozada1992-design/visualizador-lluvias-cbdmq";
 
 async function ocupado(env, flujo) {
-  // si ya hay una corrida en curso o en espera, no se lanza otra (evita cancelaciones y correos de GitHub)
+  // si ya hay una corrida en curso o en espera, no se lanza otra (evita cancelaciones y correos de GitHub).
+  // Solo cuentan las de los ultimos 30 minutos: el 07/12/2026 GitHub dejo una corrida "en cola" que nunca arranco ni se pudo
+  // cancelar (#9084), y el despertador dejo de lanzar actualizaciones creyendo que siempre habia una pendiente.
+  const limite = Date.now() - 30 * 60 * 1000;
   for (const estado of ["in_progress", "queued"]) {
-    const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${flujo}/runs?status=${estado}&per_page=1`, {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${flujo}/runs?status=${estado}&per_page=10`, {
       headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "cbdmq-despertador" },
     });
-    if (r.ok && (await r.json()).total_count > 0) return true;
+    if (!r.ok) continue;
+    const corridas = (await r.json()).workflow_runs || [];
+    if (corridas.some((c) => Date.parse(c.created_at) > limite)) return true;
   }
   return false;
 }
