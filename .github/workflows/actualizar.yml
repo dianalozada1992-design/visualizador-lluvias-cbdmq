@@ -10,7 +10,7 @@ on:
     paths: ["nube/**", ".github/workflows/actualizar.yml"]
 
 concurrency:
-  group: actualizar
+  group: actualizar-v2   # 09/12/2026: la fila "actualizar" quedo trabada por una ejecucion fantasma de GitHub (#9084)
   cancel-in-progress: false
 
 jobs:
