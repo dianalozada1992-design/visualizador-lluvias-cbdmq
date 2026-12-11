@@ -1424,5 +1424,35 @@
    }
   }
  },
- "mapeo_cuantiles_nota": "Mapeo de cuantiles de la lluvia diaria por modelo y temporada (humeda oct-may, seca jun-sep), entrenado con 2024-2025 y probado con 2026 (Panofsky y Brier 1968; Gudmundsson et al. 2012). Reemplaza al factor_sesgo."
+ "mapeo_cuantiles_nota": "Mapeo de cuantiles de la lluvia diaria por modelo y temporada (humeda oct-may, seca jun-sep), entrenado con 2024-2025 y probado con 2026 (Panofsky y Brier 1968; Gudmundsson et al. 2012). Reemplaza al factor_sesgo.",
+ "aviso_tormenta": {
+  "nota": "Aviso de tormentas fuertes en la tarde-noche (11h00-22h00). Tormenta = al menos 1 de cada 4 estaciones CBDMQ/EPMAPS con 15 mm o mas en el dia. Ajustado con oct 2025 - dic 2026 (435 dias, 35 tormentas); validacion por tramos de tiempo: AUC 0,90; con 70 %: detecta 69 %, 5 avisos al mes. La energia convectiva (CAPE) no sirvio en Quito (AUC 0,5-0,6).",
+  "punto": [
+   -0.22,
+   -78.51
+  ],
+  "horas": [
+   11,
+   22
+  ],
+  "variables": [
+   "gfs_seamless relative_humidity_700hPa (promedio)",
+   "ecmwf_ifs precipitation (suma, ln(1+x))"
+  ],
+  "media": [
+   71.2464,
+   1.1051
+  ],
+  "desv": [
+   10.4864,
+   1.013
+  ],
+  "coef": [
+   -2.1267,
+   2.2021,
+   0.901
+  ],
+  "umbral_posible": 0.7,
+  "umbral_probable": 0.85
+ }
 }

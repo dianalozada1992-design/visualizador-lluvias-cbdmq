@@ -232,6 +232,34 @@ def lluvia_7_dias():
     return out
 
 
+def aviso_tormenta(calib):
+    """Aviso de tormentas fuertes en la tarde-noche para hoy y manana (calibracion.json -> aviso_tormenta).
+    Los modelos reparten la lluvia de forma pareja y no ven los aguaceros de la tarde sobre Quito (ej. 10/12/2026: 2-4 mm
+    pronosticados y 20-35 mm medidos). Lo que si anticipa esas noches es el aire humedo a ~3 000 m (700 hPa, GFS) junto con
+    la lluvia de la tarde del modelo europeo (ECMWF). Devuelve una lista de {dia, indice, aviso} ('' si no hay aviso)."""
+    a = calib.get("aviso_tormenta")
+    if not a:
+        return []
+    la, lo = a["punto"]
+    series = {}
+    for m, v in (("gfs_seamless", "relative_humidity_700hPa"), ("ecmwf_ifs", "precipitation")):
+        q = urllib.parse.urlencode({"latitude": la, "longitude": lo, "hourly": v, "models": m, "forecast_days": 2,
+                                    "timezone": "America/Guayaquil"})
+        d = pedir("https://api.open-meteo.com/v1/forecast?" + q)
+        s = pd.Series(d["hourly"][v], index=pd.to_datetime(d["hourly"]["time"]), dtype=float)
+        series[m] = s[(s.index.hour >= a["horas"][0]) & (s.index.hour <= a["horas"][1])]
+    hr = series["gfs_seamless"].groupby(series["gfs_seamless"].index.normalize()).mean()
+    ll = series["ecmwf_ifs"].groupby(series["ecmwf_ifs"].index.normalize()).sum(min_count=6)
+    salida = []
+    for dia in sorted(set(hr.dropna().index) & set(ll.dropna().index)):
+        x = (np.array([hr[dia], np.log1p(ll[dia])]) - np.array(a["media"])) / np.array(a["desv"])
+        p = float(1 / (1 + np.exp(-(a["coef"][0] + np.dot(a["coef"][1:], x)))))
+        aviso = "probables" if p >= a["umbral_probable"] else "posibles" if p >= a["umbral_posible"] else ""
+        salida.append({"dia": dia, "indice": round(p, 2), "aviso": aviso, "humedad_700hPa_%": round(float(hr[dia]), 1),
+                       "lluvia_tarde_ECMWF_mm": round(float(ll[dia]), 1)})
+    return salida
+
+
 def rango_prob(valor, tabla):
     """Busca la probabilidad historica para la lluvia pronosticada (rangos tipo '[5, 10)')."""
     for k, p in tabla.items():
@@ -329,6 +357,8 @@ def main():
             f"Naranja {CORTES_MM[1]}-{CORTES_MM[2]} mm, Rojo ≥ {CORTES_MM[2]} mm. En 2024-2026, por zona, eso correspondió a 34 %, 55 % y 60 % "
             "de días con aguacero fuerte (≥10 mm en 1 h o ≥20 mm en el día) en alguna estación de la zona.",
             "Se sube un nivel si en los últimos 7 días llovieron más de 30 mm en la estación CBDMQ cercana (suelo cargado).",
+            "Hoja 'tormentas': aviso de tormentas fuertes en la tarde-noche (posibles / probables) según la humedad a ~3 000 m (GFS) "
+            "y la lluvia de la tarde del modelo europeo (ECMWF); anticipa noches de aguaceros generalizados que los milímetros por parroquia subestiman.",
             "Los modelos anticipan bien los días lluviosos en la ciudad, pero no el barrio exacto de un aguacero: "
             "confirmar con las estaciones en tiempo real (umbrales 10, 20 y 30 mm en una hora).",
         ]}).to_excel(xw, sheet_name="leer_primero", index=False)
@@ -342,6 +372,13 @@ def main():
             clima.to_excel(xw, sheet_name="temperatura_uv", index=False)
         except Exception as e:
             print("Sin pronóstico de temperatura y UV:", e)
+        try:
+            tormentas = aviso_tormenta(calib)
+            if tormentas:
+                pd.DataFrame(tormentas).assign(dia=lambda x: x.dia.dt.strftime("%d-%m-%Y")).to_excel(xw, sheet_name="tormentas", index=False)
+                print("Aviso de tormentas:", [(f"{t['dia']:%d/%m}", t["indice"], t["aviso"] or "-") for t in tormentas])
+        except Exception as e:
+            print("Sin aviso de tormentas:", e)
 
     # boletin PDF: mapa por dia y tabla de parroquias con mayor nivel
     nivel_de = {(r.parroquia, r.dia): r.nivel for r in conj.itertuples()}

@@ -74,6 +74,9 @@ def resumen(fecha):
     if xlsx:
         libro = pd.ExcelFile(xlsx[-1])
         hojas = [h for h in libro.sheet_names if len(h) == 5 and h[2] == "-"]
+        tormentas = {}
+        if "tormentas" in libro.sheet_names:
+            tormentas = {str(r.dia)[:5]: r.aviso for r in libro.parse("tormentas").itertuples() if isinstance(r.aviso, str) and r.aviso}
         for n, h in enumerate(hojas[:3]):
             g = libro.parse(h).sort_values("lluvia_mm", ascending=False)
             d = dt.datetime.strptime(f"{h}-{fecha.year}", "%d-%m-%Y")
@@ -81,6 +84,9 @@ def resumen(fecha):
             top = [f"{r.parroquia} ({brigada.get(r.parroquia, '')}) {alertas.fmt(r.lluvia_mm)} mm".replace(" ()", "")
                    for r in g.head(3).itertuples() if r.lluvia_mm >= 1]
             lineas.append(f"*{rotulo}* {DIAS[d.weekday()]} {d:%d/%m}: " + ("; ".join(top) if top else "sin lluvia importante (menos de 1 mm)"))
+            if h in tormentas:
+                lineas[-1] += (f"\n⛈️ *Tormentas fuertes {tormentas[h]}* en la tarde y noche: pueden caer aguaceros de 15 a 30 mm "
+                               "o más en varios sectores de la ciudad y los valles, aunque el pronóstico por parroquia muestre poca lluvia.")
     lineas.append("Confirmar en tiempo real con las estaciones (alertas de 10, 20 y 30 mm en una hora).\n" + alertas.CREDITO)
     return "\n\n".join(lineas)
 
